@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bảng Điều Khiển Phân Loại Trái Cây</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    
+    <style>
+        body {
+            background-color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .navbar-brand {
+            font-weight: 700;
+            font-size: 1.5rem;
+        }
+        
+        .status-card {
+            transition: all 0.3s ease;
+            border-left: 4px solid #0d6efd;
+        }
+        
+        .status-card:hover {
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        
+        .status-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #0d6efd;
+        }
+        
+        .status-label {
+            font-size: 0.9rem;
+            color: #6c757d;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .connection-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+        
+        .connected {
+            background-color: #28a745;
+        }
+        
+        .disconnected {
+            background-color: #dc3545;
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+        
+        #logViewer {
+            height: 300px;
+            overflow-y: auto;
+            background-color: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'Courier New', monospace;
+            font-size: 0.85rem;
+            padding: 15px;
+            border-radius: 8px;
+        }
+        
+        .log-entry {
+            margin-bottom: 5px;
+            line-height: 1.6;
+        }
+        
+        .log-master {
+            color: #4ec9b0;
+        }
+        
+        .log-cam {
+            color: #ce9178;
+        }
+        
+        .log-status {
+            color: #569cd6;
+        }
+        
+        .log-error {
+            color: #f48771;
+        }
+        
+        #imagePreview {
+            max-width: 100%;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
+        .image-container {
+            position: relative;
+            min-height: 240px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #e9ecef;
+            border-radius: 8px;
+        }
+        
+        .classification-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 1rem;
+            padding: 8px 16px;
+            background-color: rgba(13, 110, 253, 0.9);
+            color: white;
+            border-radius: 8px;
+        }
+        
+        .confidence-badge {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            font-size: 0.9rem;
+            padding: 6px 12px;
+            background-color: rgba(40, 167, 69, 0.9);
+            color: white;
+            border-radius: 8px;
+        }
+        
+        .history-table {
+            max-height: 250px;
+            overflow-y: auto;
+        }
+        
+        .btn-control {
+            width: 100%;
+            margin-bottom: 10px;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 300px;
+        }
+        
+        .footer {
+            margin-top: 30px;
+            padding: 20px 0;
+            border-top: 1px solid #dee2e6;
+            text-align: center;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-dark bg-primary shadow-sm">
+        <div class="container-fluid">
+            <span class="navbar-brand">
+                <i class="bi bi-cpu"></i> Hệ Thống Phân Loại Trái Cây IoT
+            </span>
+            <div class="d-flex align-items-center">
+                <span class="connection-indicator disconnected" id="connectionIndicator"></span>
+                <span class="text-white me-3" id="connectionStatus">Chưa Kết Nối</span>
+                <button class="btn btn-light btn-sm" data-bs-toggle="modal" data-bs-target="#settingsModal">
+                    <i class="bi bi-gear"></i> Cài Đặt
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid mt-4">
+        <div class="row">
+            <!-- Left Column: Status & Controls -->
+            <div class="col-lg-4 mb-4">
+                <!-- Real-time Status -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <i class="bi bi-speedometer2"></i> Trạng Thái Thời Gian Thực
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <div class="status-card card p-3">
+                                    <div class="status-label">Ánh Sáng (Lux)</div>
+                                    <div class="status-value" id="luxValue">--</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="status-card card p-3">
+                                    <div class="status-label">Đèn Flash</div>
+                                    <div class="status-value" id="flashStatus">--</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="status-card card p-3">
+                                    <div class="status-label">Vật Thể</div>
+                                    <div class="status-value" id="objectStatus">--</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="status-card card p-3">
+                                    <div class="status-label">Vị Trí Cốc</div>
+                                    <div class="status-value" id="cupPosition">--</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="status-card card p-3">
+                                    <div class="status-label">Vị Trí Stepper</div>
+                                    <div class="status-value" id="stepperPos">--</div>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="status-card card p-3">
+                                    <div class="status-label">Đang Xử Lý</div>
+                                    <div class="status-value" id="processingStatus">--</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Manual Controls -->
+                <div class="card shadow-sm">
+                    <div class="card-header bg-success text-white">
+                        <i class="bi bi-joystick"></i> Điều Khiển Thủ Công
+                    </div>
+                    <div class="card-body">
+                        <button class="btn btn-primary btn-control" onclick="sendCommand('trigger_run')">
+                            <i class="bi bi-play-circle"></i> Kích Hoạt Phân Loại
+                        </button>
+                        <button class="btn btn-warning btn-control" onclick="sendCommand('move_cup_garlic')">
+                            <i class="bi bi-arrow-left-circle"></i> Chuyển Cốc Sang Tỏi
+                        </button>
+                        <button class="btn btn-info btn-control" onclick="sendCommand('move_cup_onion')">
+                            <i class="bi bi-arrow-right-circle"></i> Chuyển Cốc Sang Hành
+                        </button>
+                        <button class="btn btn-secondary btn-control" onclick="sendCommand('test_servo')">
+                            <i class="bi bi-box-arrow-right"></i> Kiểm Tra Servo Đẩy
+                        </button>
+                        
+                        <hr>
+                        
+                        <div class="mb-3">
+                            <label for="servoAngle" class="form-label">Góc Servo: <span id="servoAngleValue">90</span>°</label>
+                            <input type="range" class="form-range" id="servoAngle" min="0" max="180" value="90" oninput="updateServoAngle(this.value)">
+                        </div>
+                        <button class="btn btn-outline-primary btn-control" onclick="setServoAngle()">
+                            <i class="bi bi-sliders"></i> Đặt Góc Servo
+                        </button>
+                        
+                        <hr>
+                        
+                        <button class="btn btn-success btn-control" onclick="sendCommand('flash_on')">
+                            <i class="bi bi-lightbulb"></i> Bật Đèn Flash
+                        </button>
+                        <button class="btn btn-dark btn-control" onclick="sendCommand('flash_off')">
+                            <i class="bi bi-lightbulb-off"></i> Tắt Đèn Flash
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Middle Column: Image & Statistics -->
+            <div class="col-lg-4 mb-4">
+                <!-- Image Viewer -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <i class="bi bi-camera"></i> Kết Quả Phân Loại Mới Nhất
+                    </div>
+                    <div class="card-body">
+                        <div class="image-container" id="imageContainer">
+                            <img id="imagePreview" src="" alt="Không có ảnh" style="display: none;">
+                            <div id="noImageText" class="text-muted">
+                                <i class="bi bi-camera-video-off" style="font-size: 3rem;"></i>
+                                <p class="mt-2">Chưa có ảnh chụp</p>
+                            </div>
+                            <div id="classificationLabel" class="classification-badge" style="display: none;"></div>
+                            <div id="confidenceLabel" class="confidence-badge" style="display: none;"></div>
+                        </div>
+                        <div class="mt-3">
+                            <button class="btn btn-outline-primary w-100" onclick="captureImage()">
+                                <i class="bi bi-camera-fill"></i> Chụp Ảnh Thử Nghiệm
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Statistics Chart -->
+                <div class="card shadow-sm">
+                    <div class="card-header bg-primary text-white">
+                        <i class="bi bi-pie-chart"></i> Thống Kê Phân Loại
+                    </div>
+                    <div class="card-body">
+                        <div class="chart-container">
+                            <canvas id="statsChart"></canvas>
+                        </div>
+                        <div class="mt-3 text-center">
+                            <span class="badge bg-warning text-dark me-2">
+                                <i class="bi bi-circle-fill"></i> Tỏi: <span id="garlicCount">0</span>
+                            </span>
+                            <span class="badge bg-danger">
+                                <i class="bi bi-circle-fill"></i> Hành: <span id="onionCount">0</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: History & Logs -->
+            <div class="col-lg-4 mb-4">
+                <!-- Classification History -->
+                <div class="card shadow-sm mb-4">
+                    <div class="card-header bg-primary text-white">
+                        <i class="bi bi-clock-history"></i> Lịch Sử Phân Loại
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="history-table">
+                            <table class="table table-sm table-hover mb-0">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>Thời Gian</th>
+                                        <th>Nhãn</th>
+                                        <th>Độ Tin Cậy</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="historyTableBody">
+                                    <tr>
+                                        <td colspan="3" class="text-center text-muted">Chưa có dữ liệu</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- System Logs -->
+                <div class="card shadow-sm">
+                    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-terminal"></i> Nhật Ký Hệ Thống</span>
+                        <button class="btn btn-sm btn-light" onclick="clearLogs()">
+                            <i class="bi bi-trash"></i> Xóa
+                        </button>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="logViewer"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+        <p class="mb-0">Bảng Điều Khiển Phân Loại Trái Cây IoT | ESP32 Master + ESP32-CAM</p>
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal fade" id="settingsModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-gear"></i> Cài Đặt Kết Nối</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="esp32IpInput" class="form-label">Địa Chỉ IP ESP32 Master</label>
+                        <input type="text" class="form-control" id="esp32IpInput" placeholder="192.168.1.100">
+                        <div class="form-text">Nhập địa chỉ IP hiển thị trên Serial Monitor của ESP32 Master</div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="pollIntervalInput" class="form-label">Khoảng Thời Gian Cập Nhật (ms)</label>
+                        <input type="number" class="form-control" id="pollIntervalInput" value="1000" min="500" max="5000" step="100">
+                        <div class="form-text">Tần suất làm mới dữ liệu (mặc định: 1000ms)</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-primary" onclick="saveSettings()">Lưu & Kết Nối</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Main JavaScript -->
+    <script>
+        // Global variables
+        let esp32Ip = localStorage.getItem('esp32Ip') || '';
+        let pollInterval = parseInt(localStorage.getItem('pollInterval')) || 1000;
+        let pollTimer = null;
+        let isConnected = false;
+        let statsChart = null;
+        let logs = [];
+        let maxLogs = 100;
+
+        // Initialize on page load
+        window.onload = function() {
+            initializeChart();
+            if (esp32Ip) {
+                document.getElementById('esp32IpInput').value = esp32Ip;
+                startPolling();
+            } else {
+                // Show settings modal if no IP configured
+                new bootstrap.Modal(document.getElementById('settingsModal')).show();
+            }
+            document.getElementById('pollIntervalInput').value = pollInterval;
+        };
+
+        // Initialize Chart.js
+        function initializeChart() {
+            const ctx = document.getElementById('statsChart').getContext('2d');
+            statsChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Tỏi', 'Hành'],
+                    datasets: [{
+                        data: [0, 0],
+                        backgroundColor: ['#ffc107', '#dc3545'],
+                        borderWidth: 2,
+                        borderColor: '#fff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                        },
+                        title: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+
+        // Save settings
+        function saveSettings() {
+            esp32Ip = document.getElementById('esp32IpInput').value.trim();
+            pollInterval = parseInt(document.getElementById('pollIntervalInput').value);
+            
+            if (!esp32Ip) {
+                alert('Vui lòng nhập địa chỉ IP ESP32');
+                return;
+            }
+            
+            localStorage.setItem('esp32Ip', esp32Ip);
+            localStorage.setItem('pollInterval', pollInterval);
+            
+            bootstrap.Modal.getInstance(document.getElementById('settingsModal')).hide();
+            
+            stopPolling();
+            startPolling();
+            
+            addLog('Hệ Thống', 'Đã lưu cài đặt. Đang kết nối tới ' + esp32Ip);
+        }
+
+        // Start polling
+        function startPolling() {
+            if (!esp32Ip) return;
+            
+            fetchStatus();
+            fetchLogs();
+            fetchStats();
+            
+            if (pollTimer) clearInterval(pollTimer);
+            pollTimer = setInterval(() => {
+                fetchStatus();
+                fetchLogs();
+                fetchStats();
+            }, pollInterval);
+            
+            addLog('Hệ Thống', 'Bắt đầu kết nối ESP32 tại ' + esp32Ip);
+        }
+
+        // Stop polling
+        function stopPolling() {
+            if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
+        }
+
+        // Update connection status
+        function updateConnectionStatus(connected) {
+            isConnected = connected;
+            const indicator = document.getElementById('connectionIndicator');
+            const status = document.getElementById('connectionStatus');
+            
+            if (connected) {
+                indicator.classList.remove('disconnected');
+                indicator.classList.add('connected');
+                status.textContent = 'Đã Kết Nối';
+            } else {
+                indicator.classList.remove('connected');
+                indicator.classList.add('disconnected');
+                status.textContent = 'Chưa Kết Nối';
+            }
+        }
+
+        // Fetch status from ESP32
+        async function fetchStatus() {
+            if (!esp32Ip) return;
+            
+            try {
+                const response = await fetch(`http://${esp32Ip}/status`, {
+                    method: 'GET',
+                    mode: 'cors'
+                });
+                
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                
+                const data = await response.json();
+                updateConnectionStatus(true);
+                updateStatusDisplay(data);
+                
+            } catch (error) {
+                updateConnectionStatus(false);
+                console.error('Error fetching status:', error);
+            }
+        }
+
+        // Update status display
+        function updateStatusDisplay(data) {
+            document.getElementById('luxValue').textContent = data.lux ? data.lux.toFixed(1) : '--';
+            document.getElementById('flashStatus').textContent = data.flash ? 'BẬT' : 'TẮT';
+            document.getElementById('flashStatus').style.color = data.flash ? '#28a745' : '#dc3545';
+            
+            document.getElementById('objectStatus').textContent = data.objectPresent ? 'CÓ' : 'KHÔNG';
+            document.getElementById('objectStatus').style.color = data.objectPresent ? '#28a745' : '#6c757d';
+            
+            // Chuyển đổi cup position sang tiếng Việt
+            let cupPosVi = data.cupPosition || '--';
+            if (data.cupPosition === 'GARLIC') cupPosVi = 'TỎI';
+            if (data.cupPosition === 'ONION') cupPosVi = 'HÀNH';
+            document.getElementById('cupPosition').textContent = cupPosVi;
+            
+            document.getElementById('stepperPos').textContent = data.stepperPos || '--';
+            
+            document.getElementById('processingStatus').textContent = data.waitingResult ? 'CÓ' : 'KHÔNG';
+            document.getElementById('processingStatus').style.color = data.waitingResult ? '#ffc107' : '#6c757d';
+        }
+
+        // Fetch logs from ESP32
+        async function fetchLogs() {
+            if (!esp32Ip) return;
+            
+            try {
+                const response = await fetch(`http://${esp32Ip}/logs`, {
+                    method: 'GET',
+                    mode: 'cors'
+                });
+                
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                
+                const data = await response.json();
+                
+                if (data.logs && data.logs.length > 0) {
+                    data.logs.forEach(log => {
+                        addLog('ESP32', log);
+                    });
+                }
+                
+            } catch (error) {
+                console.error('Error fetching logs:', error);
+            }
+        }
+
+        // Fetch statistics from ESP32
+        async function fetchStats() {
+            if (!esp32Ip) return;
+            
+            try {
+                const response = await fetch(`http://${esp32Ip}/stats`, {
+                    method: 'GET',
+                    mode: 'cors'
+                });
+                
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                
+                const data = await response.json();
+                updateStatsDisplay(data);
+                
+            } catch (error) {
+                console.error('Error fetching stats:', error);
+            }
+        }
+
+        // Update statistics display
+        function updateStatsDisplay(data) {
+            const garlicCount = data.garlicCount || 0;
+            const onionCount = data.onionCount || 0;
+            
+            document.getElementById('garlicCount').textContent = garlicCount;
+            document.getElementById('onionCount').textContent = onionCount;
+            
+            // Update chart
+            if (statsChart) {
+                statsChart.data.datasets[0].data = [garlicCount, onionCount];
+                statsChart.update();
+            }
+            
+            // Update history table
+            if (data.history && data.history.length > 0) {
+                updateHistoryTable(data.history);
+            }
+            
+            // Update image if available
+            if (data.lastLabel) {
+                updateClassificationImage(data.lastLabel, data.lastConfidence);
+            }
+        }
+
+        // Update history table
+        function updateHistoryTable(history) {
+            const tbody = document.getElementById('historyTableBody');
+            tbody.innerHTML = '';
+            
+            history.slice().reverse().forEach(item => {
+                // Chuyển đổi label sang tiếng Việt
+                let labelVi = item.label;
+                if (item.label.toLowerCase() === 'garlic') labelVi = 'Tỏi';
+                if (item.label.toLowerCase() === 'onion') labelVi = 'Hành';
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${item.time}</td>
+                    <td><span class="badge bg-${item.label.toLowerCase() === 'garlic' ? 'warning' : 'danger'}">${labelVi}</span></td>
+                    <td>${(item.confidence * 100).toFixed(1)}%</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        // Update classification image
+        function updateClassificationImage(label, confidence) {
+            // Chuyển đổi label sang tiếng Việt
+            let labelVi = label;
+            if (label.toLowerCase() === 'garlic') labelVi = 'Tỏi';
+            if (label.toLowerCase() === 'onion') labelVi = 'Hành';
+            
+            document.getElementById('classificationLabel').textContent = labelVi;
+            document.getElementById('classificationLabel').style.display = 'block';
+            
+            document.getElementById('confidenceLabel').textContent = (confidence * 100).toFixed(1) + '%';
+            document.getElementById('confidenceLabel').style.display = 'block';
+        }
+
+        // Capture image from ESP32-CAM
+        async function captureImage() {
+            if (!esp32Ip) {
+                alert('Vui lòng cấu hình địa chỉ IP ESP32 trước');
+                return;
+            }
+            
+            addLog('Hệ Thống', 'Đang yêu cầu chụp ảnh...');
+            
+            try {
+                const response = await fetch(`http://${esp32Ip}/image?t=${Date.now()}`, {
+                    method: 'GET',
+                    mode: 'cors'
+                });
+                
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                
+                const blob = await response.blob();
+                const imageUrl = URL.createObjectURL(blob);
+                
+                const img = document.getElementById('imagePreview');
+                img.src = imageUrl;
+                img.style.display = 'block';
+                document.getElementById('noImageText').style.display = 'none';
+                
+                addLog('Hệ Thống', 'Chụp ảnh thành công');
+                
+            } catch (error) {
+                addLog('Lỗi', 'Không thể chụp ảnh: ' + error.message);
+                console.error('Error capturing image:', error);
+            }
+        }
+
+        // Send command to ESP32
+        async function sendCommand(action, params = {}) {
+            if (!esp32Ip) {
+                alert('Vui lòng cấu hình địa chỉ IP ESP32 trước');
+                return;
+            }
+            
+            addLog('Hệ Thống', 'Đang gửi lệnh: ' + action);
+            
+            try {
+                const response = await fetch(`http://${esp32Ip}/command`, {
+                    method: 'POST',
+                    mode: 'cors',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ action, params })
+                });
+                
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                
+                const data = await response.json();
+                addLog('Hệ Thống', 'Kết quả lệnh: ' + (data.status || 'OK'));
+                
+            } catch (error) {
+                addLog('Lỗi', 'Không thể gửi lệnh: ' + error.message);
+                console.error('Error sending command:', error);
+            }
+        }
+
+        // Update servo angle display
+        function updateServoAngle(value) {
+            document.getElementById('servoAngleValue').textContent = value;
+        }
+
+        // Set servo angle
+        function setServoAngle() {
+            const angle = parseInt(document.getElementById('servoAngle').value);
+            sendCommand('set_servo_angle', { angle });
+        }
+
+        // Add log entry
+        function addLog(source, message) {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = `[${timestamp}] [${source}] ${message}`;
+            
+            logs.push(logEntry);
+            if (logs.length > maxLogs) {
+                logs.shift();
+            }
+            
+            displayLogs();
+        }
+
+        // Display logs
+        function displayLogs() {
+            const viewer = document.getElementById('logViewer');
+            viewer.innerHTML = '';
+            
+            logs.forEach(log => {
+                const div = document.createElement('div');
+                div.className = 'log-entry';
+                
+                if (log.includes('[MASTER]')) {
+                    div.className += ' log-master';
+                } else if (log.includes('[CAM]') || log.includes('[SLAVE]')) {
+                    div.className += ' log-cam';
+                } else if (log.includes('[STATUS]')) {
+                    div.className += ' log-status';
+                } else if (log.includes('Error') || log.includes('error') || log.includes('failed')) {
+                    div.className += ' log-error';
+                }
+                
+                div.textContent = log;
+                viewer.appendChild(div);
+            });
+            
+            // Auto-scroll to bottom
+            viewer.scrollTop = viewer.scrollHeight;
+        }
+
+        // Clear logs
+        function clearLogs() {
+            logs = [];
+            displayLogs();
+            addLog('Hệ Thống', 'Đã xóa nhật ký');
+        }
+
+        // Handle page unload
+        window.onbeforeunload = function() {
+            stopPolling();
+        };
+    </script>
+</body>
+</html>
+
